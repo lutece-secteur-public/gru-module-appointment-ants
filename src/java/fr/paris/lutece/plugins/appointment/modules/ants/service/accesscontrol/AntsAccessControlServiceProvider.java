@@ -162,7 +162,7 @@ public class AntsAccessControlServiceProvider extends AccessControlServiceProvid
 
     private XPage getErrorPage( HttpServletRequest request, String validationResult )
     {
-        MVCUtils.getLogger( ).error( "Validation error: {}", validationResult );
+        MVCUtils.getLogger( ).info( "Validation error: {}", validationResult );
         HttpServletResponse response = LocalVariables.getResponse( );
         SiteMessage message = new TextSiteMessage( "Erreur de validation : ", validationResult );
         HttpSession session = request.getSession( true );
