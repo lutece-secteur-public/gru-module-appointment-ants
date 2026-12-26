@@ -83,4 +83,31 @@ public class PreDemandeValidationServiceTest extends LuteceTestCase
 
         assertFalse( PreDemandeValidationService.areValidatedWithoutAppointment( Map.of( "AB12345678", response ), List.of( "AB12345678" ) ) );
     }
+
+    /**
+     * A readable answer is given by code.
+     */
+    @Test
+    public void testReadableAnswer( )
+    {
+        Map<String, PredemandeResponse> mapAnswer = PreDemandeValidationService
+                .parseStatusAnswer( "{\"AB12345678\":{\"status\":\"validated\",\"appointments\":[]}}", 1 );
+
+        assertTrue( PreDemandeValidationService.areValidatedWithoutAppointment( mapAnswer, List.of( "AB12345678" ) ) );
+    }
+
+    /**
+     * An answer that is not the JSON expected (error page of a proxy, empty body, null) gives no code: the codes are refused, without exception.
+     */
+    @Test
+    public void testUnreadableAnswerGivesNoCode( )
+    {
+        for ( String strAnswer : new String [ ] { "not json", "<html></html>", "[]", "null", "", null } )
+        {
+            Map<String, PredemandeResponse> mapAnswer = PreDemandeValidationService.parseStatusAnswer( strAnswer, 1 );
+
+            assertTrue( mapAnswer.isEmpty( ), "answer " + strAnswer );
+            assertFalse( PreDemandeValidationService.areValidatedWithoutAppointment( mapAnswer, List.of( "AB12345678" ) ) );
+        }
+    }
 }

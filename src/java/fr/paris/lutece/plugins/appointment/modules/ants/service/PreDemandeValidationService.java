@@ -42,6 +42,7 @@ import java.util.Map;
 
 import org.apache.commons.lang3.StringUtils;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -159,16 +160,51 @@ public class PreDemandeValidationService
         try
         {
             String jsonResponse = httpAccess.doGet( apiUrl, null, null, headers );
-            ObjectMapper mapper = new ObjectMapper( );
-            TypeReference<HashMap<String, PredemandeResponse>> typeRef = new TypeReference<HashMap<String, PredemandeResponse>>( )
-            {
-            };
-            return mapper.readValue( jsonResponse, typeRef );
+            return parseStatusAnswer( jsonResponse, codes.size( ) );
         }
-        catch( HttpAccessException | IOException ex )
+        catch( HttpAccessException ex )
         {
-            AppLogService.error( "Error calling API {}", apiUrl, ex );
+            AppLogService.error( "Error calling the ANTS status API {}", PROPERTY_ENDPOINT_STATUS, ex );
             return Collections.emptyMap( );
         }
+    }
+
+    /**
+     * Reads the answer of the ANTS status API. An answer that cannot be read is a failure of the remote service: one warning, without the codes of the
+     * users (neither the URL, nor the message of the parser, which quotes the answer).
+     *
+     * @param strAnswer
+     *            The answer of the API
+     * @param nCodes
+     *            The number of predemande codes asked
+     * @return The answer by code, empty if it cannot be read
+     */
+    static Map<String, PredemandeResponse> parseStatusAnswer( String strAnswer, int nCodes )
+    {
+        String strReason = "no content";
+
+        if ( StringUtils.isNotBlank( strAnswer ) )
+        {
+            try
+            {
+                Map<String, PredemandeResponse> mapAnswer = new ObjectMapper( ).readValue( strAnswer, new TypeReference<HashMap<String, PredemandeResponse>>( )
+                {
+                } );
+
+                if ( mapAnswer != null )
+                {
+                    return mapAnswer;
+                }
+            }
+            catch( JsonProcessingException ex )
+            {
+                strReason = ex.getClass( ).getSimpleName( );
+            }
+        }
+
+        AppLogService.getLogger( ).warn( "The answer of the ANTS status API {} cannot be read ({}, {} characters, {} code(s) asked): the codes are refused",
+                PROPERTY_ENDPOINT_STATUS, strReason, StringUtils.length( strAnswer ), nCodes );
+
+        return Collections.emptyMap( );
     }
 }
