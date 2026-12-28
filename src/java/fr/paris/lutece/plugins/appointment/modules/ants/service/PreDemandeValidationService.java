@@ -71,6 +71,7 @@ public class PreDemandeValidationService
     private static final RepeatedErrorLog API_ERRORS = new RepeatedErrorLog( LOGGER );
     private static final Set<String> API_ERROR_KEYS = ConcurrentHashMap.newKeySet( );
     private static final String KEY_ANSWER = "answer";
+    private static final String KEY_REFUSED = "refused ";
 
     private static final String PROPERTY_ENDPOINT_STATUS = AppPropertiesService.getProperty( "ants.api.opt.get.status" );
     private static final String PROPERTY_API_OPT_AUTH_TOKEN_KEY = AppPropertiesService.getProperty( "ants.auth.token" );
@@ -191,7 +192,7 @@ public class PreDemandeValidationService
         String strReason = e instanceof InvalidResponseStatus ? "status " + ( (InvalidResponseStatus) e ).getResponseStatus( ) : RepeatedErrorLog.describe( e );
         if ( isRequestRefused( e ) )
         {
-            LOGGER.warn( "The ANTS status API refused a request ({}): the codes are refused", strReason );
+            API_ERRORS.warnWithoutException( KEY_REFUSED + strReason, "The ANTS status API refused a request (" + strReason + "): the codes are refused", e );
             return;
         }
         API_ERROR_KEYS.add( strReason );
@@ -199,7 +200,7 @@ public class PreDemandeValidationService
     }
 
     /**
-     * Tells a refusal of one request (4xx) from a failure of the service: no answer, 5xx, access refused or too many calls
+     * Tells a refusal of one request (4xx) from a failure of the service: no answer, 5xx, access refused, wrong address or too many calls
      *
      * @param e
      *            the failure
@@ -212,7 +213,7 @@ public class PreDemandeValidationService
             return false;
         }
         int nStatus = ( (InvalidResponseStatus) e ).getResponseStatus( );
-        return nStatus >= 400 && nStatus < 500 && nStatus != 401 && nStatus != 403 && nStatus != 429;
+        return nStatus >= 400 && nStatus < 500 && nStatus != 401 && nStatus != 403 && nStatus != 404 && nStatus != 405 && nStatus != 429;
     }
 
     /**
