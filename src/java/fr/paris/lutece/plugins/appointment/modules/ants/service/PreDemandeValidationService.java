@@ -35,6 +35,9 @@
 package fr.paris.lutece.plugins.appointment.modules.ants.service;
 
 import java.io.IOException;
+import fr.paris.lutece.util.httpaccess.InvalidResponseStatus;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -49,7 +52,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import fr.paris.lutece.plugins.appointment.modules.ants.utils.HttpCallsUtils;
 import fr.paris.lutece.plugins.appointment.modules.ants.web.PreDemandeStatusEnum;
 import fr.paris.lutece.plugins.appointment.modules.ants.web.PredemandeResponse;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.util.httpaccess.HttpAccess;
 import fr.paris.lutece.util.httpaccess.HttpAccessException;
@@ -62,6 +67,10 @@ import fr.paris.lutece.portal.service.html.EncodingService;
  */
 public class PreDemandeValidationService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
+    private static final RepeatedErrorLog API_ERRORS = new RepeatedErrorLog( LOGGER );
+    private static final Set<String> API_ERROR_KEYS = ConcurrentHashMap.newKeySet( );
+    private static final String KEY_ANSWER = "answer";
 
     private static final String PROPERTY_ENDPOINT_STATUS = AppPropertiesService.getProperty( "ants.api.opt.get.status" );
     private static final String PROPERTY_API_OPT_AUTH_TOKEN_KEY = AppPropertiesService.getProperty( "ants.auth.token" );
@@ -160,12 +169,68 @@ public class PreDemandeValidationService
         try
         {
             String jsonResponse = httpAccess.doGet( apiUrl, null, null, headers );
+            endApiErrors( );
             return parseStatusAnswer( jsonResponse, codes.size( ) );
         }
         catch( HttpAccessException ex )
         {
-            AppLogService.error( "Error calling the ANTS status API {}", PROPERTY_ENDPOINT_STATUS, ex );
+            logApiError( ex );
             return Collections.emptyMap( );
+        }
+    }
+
+    /**
+     * Writes a failure of the call once, then counts it: a visitor can cause it. The message of the exception is not written, it holds the URL, so the
+     * codes of the users.
+     *
+     * @param e
+     *            The failure
+     */
+    private static void logApiError( HttpAccessException e )
+    {
+        String strReason = e instanceof InvalidResponseStatus ? "status " + ( (InvalidResponseStatus) e ).getResponseStatus( ) : RepeatedErrorLog.describe( e );
+        if ( isRequestRefused( e ) )
+        {
+            LOGGER.warn( "The ANTS status API refused a request ({}): the codes are refused", strReason );
+            return;
+        }
+        API_ERROR_KEYS.add( strReason );
+        API_ERRORS.errorWithoutException( strReason, "The ANTS status API cannot be called (" + strReason + "): the codes are refused", e );
+    }
+
+    /**
+     * Tells a refusal of one request (4xx) from a failure of the service: no answer, 5xx, access refused or too many calls
+     *
+     * @param e
+     *            the failure
+     * @return true if only this request is refused
+     */
+    private static boolean isRequestRefused( HttpAccessException e )
+    {
+        if ( !( e instanceof InvalidResponseStatus ) )
+        {
+            return false;
+        }
+        int nStatus = ( (InvalidResponseStatus) e ).getResponseStatus( );
+        return nStatus >= 400 && nStatus < 500 && nStatus != 401 && nStatus != 403 && nStatus != 429;
+    }
+
+    /**
+     * Ends the failures of the call: the API answers
+     */
+    private static void endApiErrors( )
+    {
+        long lCount = 0;
+
+        for ( String strKey : API_ERROR_KEYS )
+        {
+            API_ERROR_KEYS.remove( strKey );
+            lCount += API_ERRORS.end( strKey );
+        }
+
+        if ( lCount > 0 )
+        {
+            LOGGER.info( "The ANTS status API answers again after {} failure(s) on this instance", lCount );
         }
     }
 
@@ -182,6 +247,7 @@ public class PreDemandeValidationService
     static Map<String, PredemandeResponse> parseStatusAnswer( String strAnswer, int nCodes )
     {
         String strReason = "no content";
+        Exception cause = new IOException( strReason );
 
         if ( StringUtils.isNotBlank( strAnswer ) )
         {
@@ -193,17 +259,19 @@ public class PreDemandeValidationService
 
                 if ( mapAnswer != null )
                 {
+                    API_ERRORS.end( KEY_ANSWER );
                     return mapAnswer;
                 }
             }
             catch( JsonProcessingException ex )
             {
                 strReason = ex.getClass( ).getSimpleName( );
+                cause = ex;
             }
         }
 
-        AppLogService.getLogger( ).warn( "The answer of the ANTS status API {} cannot be read ({}, {} characters, {} code(s) asked): the codes are refused",
-                PROPERTY_ENDPOINT_STATUS, strReason, StringUtils.length( strAnswer ), nCodes );
+        API_ERRORS.warnWithoutException( KEY_ANSWER, "The answer of the ANTS status API cannot be read (" + strReason + ", "
+                + StringUtils.length( strAnswer ) + " characters, " + nCodes + " code(s) asked): the codes are refused", cause );
 
         return Collections.emptyMap( );
     }
