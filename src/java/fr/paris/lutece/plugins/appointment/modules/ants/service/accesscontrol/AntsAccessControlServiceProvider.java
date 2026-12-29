@@ -174,7 +174,7 @@ public class AntsAccessControlServiceProvider extends AccessControlServiceProvid
         }
         catch( IOException e )
         {
-            MVCUtils.getLogger( ).error( "Unable to redirect : {} : {}", strTarget, e.getMessage( ), e );
+            MVCUtils.getLogger( ).debug( "Unable to redirect to {}", SITE_MESSAGE_JSP, e );
         }
 
         return new XPage( );
