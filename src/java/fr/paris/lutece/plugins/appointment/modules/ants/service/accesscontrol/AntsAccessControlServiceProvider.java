@@ -33,6 +33,8 @@
  */
 package fr.paris.lutece.plugins.appointment.modules.ants.service.accesscontrol;
 
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 import fr.paris.lutece.plugins.accesscontrol.business.AccessController;
 import fr.paris.lutece.plugins.accesscontrol.business.AccessControllerHome;
 import fr.paris.lutece.plugins.accesscontrol.service.AccessControlServiceProvider;
@@ -43,7 +45,6 @@ import fr.paris.lutece.portal.service.message.SiteMessage;
 import fr.paris.lutece.portal.service.template.HtmlMarkup;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.CdiHelper;
-import fr.paris.lutece.portal.util.mvc.utils.MVCUtils;
 import fr.paris.lutece.portal.web.LocalVariables;
 import fr.paris.lutece.portal.web.xpages.XPage;
 
@@ -68,6 +69,7 @@ import freemarker.core.TemplateHTMLOutputModel;
 @Specializes
 public class AntsAccessControlServiceProvider extends AccessControlServiceProvider
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     public static final String SITE_MESSAGE_JSP = "jsp/site/SiteMessage.jsp";
 
@@ -157,12 +159,12 @@ public class AntsAccessControlServiceProvider extends AccessControlServiceProvid
             return null;
         }
 
+        LOGGER.debug( "The access controller {} refuses the request: number of slots or application codes not valid", controller.getId( ) );
         return getErrorPage( request, validationResult );
     }
 
     private XPage getErrorPage( HttpServletRequest request, String validationResult )
     {
-        MVCUtils.getLogger( ).info( "Validation error: {}", validationResult );
         HttpServletResponse response = LocalVariables.getResponse( );
         SiteMessage message = new TextSiteMessage( "Erreur de validation : ", validationResult );
         HttpSession session = request.getSession( true );
@@ -174,7 +176,7 @@ public class AntsAccessControlServiceProvider extends AccessControlServiceProvid
         }
         catch( IOException e )
         {
-            MVCUtils.getLogger( ).debug( "Unable to redirect to {}", SITE_MESSAGE_JSP, e );
+            LOGGER.debug( "Unable to redirect to {}", SITE_MESSAGE_JSP, e );
         }
 
         return new XPage( );
